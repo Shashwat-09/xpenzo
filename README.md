@@ -2,7 +2,7 @@
 
 # 💸 Xpenzo
 
-**An Android app that reads Indian UPI/bank SMS and classifies your spending on-device — privately, offline, instantly.**
+**An Android app that reads Indian UPI and bank SMS on the phone and turns them into a spending log.**
 
 [![Download APK](https://img.shields.io/badge/Download-v1.0.0%20APK-FF6F61?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Shashwat-09/xpenzo/releases/latest)
 &nbsp;
@@ -11,94 +11,90 @@
 
 </div>
 
+> **Status, December 2026.** Automatic sorting does not work properly in v1.0.0: most spends land in "Others". The next version replaces it with a simpler engine that sorts into 17 plain categories. It is built, but not yet tested on a phone, so it is not in this repository or in the release yet.
+
 ---
 
 ## What it does
 
-Xpenzo turns the flood of bank/UPI SMS on your phone into a clean, categorized view of where your money goes — **without sending your messages anywhere**. A bundled ~5 MB neural model classifies every transaction into a **3-level, 520-category taxonomy** entirely on-device.
+- 📩 **Reads your bank messages.** Picks out the amount and the merchant from UPI and bank SMS, on the phone.
+- ✍️ **Manual entry.** Add cash and anything the SMS reader misses.
+- 📈 **Budgets and insights.** See where the month went.
+- 👥 **Groups and splits.** Split a bill equally, by exact amount, by percentage or by shares, then settle up with a UPI link.
+- 📤 **Export.** Save your transactions as a CSV file.
 
-- 📩 **Automatic** — reads transactional SMS (HDFC, SBI, ICICI, Axis, Paytm, GPay, PhonePe…), extracts amount + merchant, and categorizes it.
-- 🧠 **On-device ML** — a custom 520-class classifier (CHT) runs offline in <100 ms. Your SMS never leaves the device.
-- 🔒 **Private by design** — only an anonymized, digit-masked merchant string is ever (optionally) shared to improve the model. No raw SMS, amounts, or account numbers.
-- 📈 **Budgets & insights** — monthly spend, budget alerts, habit analysis, full category browser.
-- 👥 **Groups & Splits** — Splitwise-style bill splitting with friends + UPI settle-up.
-- 🔁 **Self-improving** — your corrections update predictions immediately and (opt-in) feed periodic retraining.
+## Privacy
 
-## Download & install
+- The text of your SMS is processed on the phone and is never uploaded.
+- While you are signed in, the app backs up your transactions to your account in Firebase: amount, merchant name, UPI ID, date and category. Groups and splits are synced as well.
 
-1. Grab the latest **[`app-release.apk`](https://github.com/Shashwat-09/xpenzo/releases/latest)** on an Android 8.0+ (API 26) phone.
-2. Open it → if prompted, allow **Install unknown apps** for your browser/file manager.
-3. Install, sign in with your phone number (OTP), and grant SMS permission.
+## Download and install
 
-> Not on the Play Store (yet). This is a directly-installable signed release.
+1. Get the latest **[`Xpenzo.apk`](https://github.com/Shashwat-09/xpenzo/releases/latest)** on a phone with Android 8.0 or newer.
+2. Open it. If Android asks, allow **Install unknown apps** for your browser or file manager.
+3. Sign in with your phone number (OTP) and grant the SMS permission.
+
+Xpenzo is not on the Play Store. This is a signed release that you install directly.
 
 ## Tech stack
 
 | Layer | Tech |
 |---|---|
 | UI | Jetpack Compose, Material 3, Navigation-Compose |
-| Architecture | MVVM, Hilt (DI), Kotlin Coroutines/Flow |
-| Local data | Room (transactions, habits, budgets, groups, splits) |
-| ML | TensorFlow Lite (520-class CHT model) + SentencePiece tokenizer, on-device |
-| Background | WorkManager (SMS ingestion, sync, model update) |
-| Backend | Firebase Auth (Phone OTP), Cloud Firestore (offline-first sync), Cloud Functions (Groups) |
+| Architecture | MVVM, Hilt, Kotlin Coroutines and Flow |
+| Local data | Room |
+| Background work | WorkManager (reading SMS, sync) |
+| Backend | Firebase Auth (phone OTP), Cloud Firestore, Cloud Functions for groups (not deployed yet) |
+| Sorting | v1.0.0: a TensorFlow Lite model. Next version: rules plus your own corrections, no model |
 
-## How the ML works
+## How sorting will work in the next version
 
 ```
-Bank SMS ──▶ UpiSmsParser ──▶ normalize merchant + 16 numeric features
-                                        │
-                                        ▼
-                          CHTClassifier (TFLite, on-device)
-                                        │
-                          ┌─────────────┼─────────────┐
-                          ▼             ▼             ▼
-                       L1 (15)      L2 (80)      L3 (520)
-                                        │
-                       Ensemble with habit cache + rules ──▶ category
+Bank SMS ──▶ parser ──▶ amount + merchant
+                              │
+                              ▼
+             1. your earlier corrections
+             2. clear words in the SMS (ATM, salary, refund, EMI...)
+             3. known Indian brands
+             4. shop words (medical, kirana, petrol...)
+             5. person to person
+             6. not sure? it asks you
+                              │
+                              ▼
+                     one of 17 categories
 ```
-
-The text normalization and 16-dim numeric feature pipeline are kept **byte-for-byte in sync** with the Python training pipeline (`ml/`) so on-device inference matches training exactly.
 
 ## Project structure
 
 ```
-android_app/        Android app (Kotlin, Compose) — the shippable client
-  app/src/main/
-    kotlin/com/xpenzo/
-      ml/           classifiers, ensemble, model manager, tokenizer
-      sms/          SMS receiver, parser, ingestion worker
-      data/         Room entities, DAOs, repository
-      firebase/     auth, Firestore sync, model updates
-      splits/       split engine (4 split types + debt simplification)
-      ui/           Compose screens (home, transactions, budgets, splits, settings…)
-ml/                 Python training & data pipeline (datasets gitignored)
-functions/          Cloud Functions (Groups & Splits backend, TypeScript)
-docs/               PRD, TRD, architecture, backend schema, roadmap
+android_app/        Android app (Kotlin, Compose)
+  app/src/main/kotlin/com/xpenzo/
+    sms/            SMS receiver, parser, background worker
+    ml/             the v1.0.0 sorting model and its code
+    firebase/       sign-in and sync
+    splits/         split calculator and debt simplification
+    ui/             screens
+ml/                 Python training and data scripts for the v1.0.0 model
+functions/          Cloud Functions for groups (TypeScript)
+docs/               product, architecture and schema documents
 firestore.rules     Firestore security rules
 ```
 
 ## Build from source
 
-Requirements: JDK 17, Android SDK (compileSdk 34), and your own `google-services.json` in `android_app/app/`.
+The code here does not build yet: the app's `data` packages (the Room database and repositories) were left out of the repository by mistake. They are part of the next version.
+
+After that you need JDK 17, the Android SDK (compileSdk 34) and your own `google-services.json` in `android_app/app/`:
 
 ```bash
 cd android_app
-./gradlew :app:assembleDebug          # debug APK
-./gradlew :app:testDebugUnitTest      # run unit tests
-./gradlew :app:assembleRelease        # signed release (needs keystore props)
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ```
-
-Release signing reads `XPENZO_KEYSTORE_PATH`, `XPENZO_KEYSTORE_PASSWORD`, `XPENZO_KEY_ALIAS`, `XPENZO_KEY_PASSWORD` from `~/.gradle/gradle.properties`.
-
-## Status
-
-✅ Core app (SMS → ML → categorized transactions), on-device 520-class model, budgets, insights, Groups & Splits, Phone Auth, Firestore sync — **built and unit-tested**.
-🔜 Cloud Functions deploy + model OTA (require Firebase Blaze), Play Store listing.
 
 ## License
 
-Proprietary — © 2026. All rights reserved.
+Proprietary. © 2026. All rights reserved.
 
 <div align="center">
 <sub>Built with ❤️ in India.</sub>
